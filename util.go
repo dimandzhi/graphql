@@ -3,6 +3,7 @@ package graphql
 import (
 	"encoding"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 )
@@ -11,16 +12,18 @@ const TAG = "json"
 
 // can't take recursive slice type
 // e.g
-// type Person struct{
-//	Friends []Person
-// }
+//
+//	type Person struct{
+//		Friends []Person
+//	}
+//
 // it will throw panic stack-overflow
-func BindFields(obj interface{}) Fields {
+func BindFields(obj any) Fields {
 	t := reflect.TypeOf(obj)
 	v := reflect.ValueOf(obj)
 	fields := make(map[string]*Field)
 
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 		v = v.Elem()
 	}
@@ -35,7 +38,7 @@ func BindFields(obj interface{}) Fields {
 
 		fieldType := field.Type
 
-		if fieldType.Kind() == reflect.Ptr {
+		if fieldType.Kind() == reflect.Pointer {
 			fieldType = fieldType.Elem()
 		}
 
@@ -43,7 +46,7 @@ func BindFields(obj interface{}) Fields {
 		if fieldType.Kind() == reflect.Struct {
 			itf := v.Field(i).Interface()
 			if _, ok := itf.(encoding.TextMarshaler); ok {
-				fieldType = reflect.TypeOf("")
+				fieldType = reflect.TypeFor[string]()
 				goto nonStruct
 			}
 
@@ -70,7 +73,7 @@ func BindFields(obj interface{}) Fields {
 		}
 		fields[tag] = &Field{
 			Type: graphType,
-			Resolve: func(p ResolveParams) (interface{}, error) {
+			Resolve: func(p ResolveParams) (any, error) {
 				return extractValue(tag, p.Source), nil
 			},
 		}
@@ -119,13 +122,11 @@ func getGraphList(tipe reflect.Type) *List {
 }
 
 func appendFields(dest, origin Fields) Fields {
-	for key, value := range origin {
-		dest[key] = value
-	}
+	maps.Copy(dest, origin)
 	return dest
 }
 
-func extractValue(originTag string, obj interface{}) interface{} {
+func extractValue(originTag string, obj any) any {
 	val := reflect.Indirect(reflect.ValueOf(obj))
 
 	for j := 0; j < val.NumField(); j++ {
@@ -161,7 +162,7 @@ func extractTag(tag reflect.StructTag) string {
 }
 
 // lazy way of binding args
-func BindArg(obj interface{}, tags ...string) FieldConfigArgument {
+func BindArg(obj any, tags ...string) FieldConfigArgument {
 	v := reflect.Indirect(reflect.ValueOf(obj))
 	var config = make(FieldConfigArgument)
 	for i := 0; i < v.NumField(); i++ {
@@ -177,7 +178,7 @@ func BindArg(obj interface{}, tags ...string) FieldConfigArgument {
 	return config
 }
 
-func inArray(slice interface{}, item interface{}) bool {
+func inArray(slice any, item any) bool {
 	s := reflect.ValueOf(slice)
 	if s.Kind() != reflect.Slice {
 		panic("inArray() given a non-slice type")

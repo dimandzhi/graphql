@@ -18,7 +18,7 @@ func fieldsConflictMessage(responseName string, reason conflictReason) string {
 	)
 }
 
-func fieldsConflictReasonMessage(message interface{}) string {
+func fieldsConflictReasonMessage(message any) string {
 	switch reason := message.(type) {
 	case string:
 		return reason
@@ -58,7 +58,7 @@ func OverlappingFieldsCanBeMergedRule(context *ValidationContext) *ValidationRul
 	visitorOpts := &visitor.VisitorOptions{
 		KindFuncMap: map[string]visitor.NamedVisitFuncs{
 			kinds.SelectionSet: {
-				Kind: func(p visitor.VisitFuncParams) (string, interface{}) {
+				Kind: func(p visitor.VisitFuncParams) (string, any) {
 					if selectionSet, ok := p.Node.(*ast.SelectionSet); ok && selectionSet != nil {
 						parentType, _ := context.ParentType().(Named)
 
@@ -308,7 +308,7 @@ func (rule *overlappingFieldsCanBeMergedRule) collectConflictsWithin(conflicts [
 		if len(fields) <= 1 {
 			continue
 		}
-		for i := 0; i < len(fields); i++ {
+		for i := range fields {
 			for k := i + 1; k < len(fields); k++ {
 				// within one collection is never mutually exclusive
 				isMutuallyExclusive := false
@@ -341,8 +341,8 @@ func (rule *overlappingFieldsCanBeMergedRule) collectConflictsBetween(conflicts 
 		if !ok1 || !ok2 {
 			continue
 		}
-		for i := 0; i < len(fields1); i++ {
-			for k := 0; k < len(fields2); k++ {
+		for i := range fields1 {
+			for k := range fields2 {
 				conflict := rule.findConflict(parentFieldsAreMutuallyExclusive, responseName, fields1[i], fields2[k])
 				if conflict != nil {
 					conflicts = append(conflicts, *conflict)
@@ -539,7 +539,7 @@ func (rule *overlappingFieldsCanBeMergedRule) getReferencedFieldsAndFragmentName
 
 type conflictReason struct {
 	Name    string
-	Message interface{} // conflictReason || []conflictReason
+	Message any // conflictReason || []conflictReason
 }
 type conflict struct {
 	Reason      conflictReason

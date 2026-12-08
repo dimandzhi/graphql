@@ -18,9 +18,9 @@ func WideSchemaWithXFieldsAndYItems(x int, y int) graphql.Schema {
 		Fields: graphql.Fields{
 			"wide": {
 				Type: graphql.NewList(wide),
-				Resolve: func(p graphql.ResolveParams) (interface{}, error) {
+				Resolve: func(p graphql.ResolveParams) (any, error) {
 					out := make([]struct{}, 0, y)
-					for i := 0; i < y; i++ {
+					for range y {
 						out = append(out, struct{}{})
 					}
 					return out, nil
@@ -38,7 +38,7 @@ func WideSchemaWithXFieldsAndYItems(x int, y int) graphql.Schema {
 
 func generateXWideFields(x int) graphql.Fields {
 	fields := graphql.Fields{}
-	for i := 0; i < x; i++ {
+	for i := range x {
 		fields[generateFieldNameFromX(i)] = generateWideFieldFromX(i)
 	}
 	return fields
@@ -89,41 +89,41 @@ func generateFieldNameFromX(x int) string {
 	return out
 }
 
-func generateWideResolveFromX(x int) func(p graphql.ResolveParams) (interface{}, error) {
+func generateWideResolveFromX(x int) func(p graphql.ResolveParams) (any, error) {
 	switch x % 8 {
 	case 0:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			return fmt.Sprint(x), nil
 		}
 	case 1:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			return fmt.Sprint(x), nil
 		}
 	case 2:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			return x, nil
 		}
 	case 3:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			return x, nil
 		}
 	case 4:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			return float64(x), nil
 		}
 	case 5:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			return float64(x), nil
 		}
 	case 6:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			if x%2 == 0 {
 				return false, nil
 			}
 			return true, nil
 		}
 	case 7:
-		return func(p graphql.ResolveParams) (interface{}, error) {
+		return func(p graphql.ResolveParams) (any, error) {
 			if x%2 == 0 {
 				return false, nil
 			}
@@ -136,7 +136,7 @@ func generateWideResolveFromX(x int) func(p graphql.ResolveParams) (interface{},
 
 func WideSchemaQuery(x int) string {
 	var fields string
-	for i := 0; i < x; i++ {
+	for i := range x {
 		fields = fields + generateFieldNameFromX(i) + " "
 	}
 
