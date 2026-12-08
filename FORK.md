@@ -61,6 +61,48 @@ own Non-Null rule (3.1.8); the fork follows 3.1.8, as June 2018 does.
 Error messages keep graphql-js's wording, e.g. a variable given `null` for a non-null type "was not provided"; the
 spec doesn't fix wording.
 
+## Merging upstream
+
+The fork merges upstream's release tags only, never `upstream/master` between releases: the upstream part of a
+release's version is always an upstream tag. The fork keeps its history of merges.
+
+Setup, once per clone (upstream's tags apart from the fork's, so `git push --tags` doesn't publish them):
+
+```sh
+git remote add upstream https://github.com/graphql-go/graphql.git
+git config remote.upstream.fetch '+refs/heads/*:refs/remotes/upstream/*'
+git config --add remote.upstream.fetch '+refs/tags/*:refs/upstream-tags/*'
+git config remote.upstream.tagOpt --no-tags
+git fetch upstream
+```
+
+When upstream tags a release:
+
+1. On a branch: `git merge upstream-tags/<tag>`.
+2. A conflicted file: take upstream's version, change its imports to `github.com/dimandzhi/graphql`, run
+   `go fix -omitzero=false ./...` (the fork's modernization, commit `a5fe431`, is only this tool's output), then
+   reapply the fork's own changes (`git diff upstream-tags/<previous tag> master -- <file>` shows them).
+3. New upstream files: change their imports too (`github.com/graphql-go/graphql` → `github.com/dimandzhi/graphql`).
+4. Keep:
+   - `.circleci` deleted (`git rm -r .circleci`);
+   - `astFromValue` and its callers giving it the input's type (introspection.go), see the changelog;
+   - `null` handling: values.go, rules.go (`isValidLiteralValue`), located.go, the parser, printer and AST.
+5. Upstream tests that expect `null` to be rejected (as of upstream's master in 2026: `TestParse_NullValue`,
+   `TestParse_ValueNullInput`, `TestParser_DoesNotAllowNullAsValue`): change them to expect `null`, or remove them.
+6. Upstream's planned execution (`Plan`, `ExecutePlan`, `PlanCache`, on its master in 2026, not released yet):
+   - resolvers get the same arguments as with `Do`: `ResolveInfo.VariableValues` is the converted copy
+     (`resolverVariableValues`), arguments come from `getArgumentValues`;
+   - `PlanCache`'s fingerprint (`writeValue`) needs a case for `*ast.NullValue`;
+   - test `null` through `PlanCache` with `Normalize`: it turns literals into variables (before the fork's fixes, a
+     `null` literal reached the resolver as the string `"&{NullValue ...}"`).
+7. `go test ./...`, `go vet ./...`, `staticcheck ./...`; test the fork's users with the merged fork.
+8. Merge into master, then `scripts/release.sh --tag` and push the tag. Raise `.version` if the merge needed changes
+   of the fork's own (semver: a behaviour change is minor).
+
+Never move or delete a published tag, even for a change of documentation only: the Go module proxy and checksum
+database keep a version's first content (its hash covers every file), so a moved tag fails with "checksum mismatch"
+for anyone fetching it directly. Release a new version instead.
+
 ## Changelog
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). "Upstream bug" marks a fix of a bug that
