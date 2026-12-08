@@ -61,33 +61,66 @@ own Non-Null rule (3.1.8); the fork follows 3.1.8, as June 2018 does.
 Error messages keep graphql-js's wording, e.g. a variable given `null` for a non-null type "was not provided"; the
 spec doesn't fix wording.
 
-## Other changes
+## Changelog
 
-- Introspection: `defaultValue` is the default value as a GraphQL literal, by the argument's or input field's type,
-  as graphql-js's `astFromValue`: lists (`[1, 2, 3]`), input objects (`{a: 1}`), enum values by name (`RED` for
-  the internal value `"red"`), scalars by their `Serialize` (custom ones too), `null` (a default `*ast.NullValue`,
-  list items, fields). Upstream passes the argument instead of its type, so a list default is Go text in a string
-  (`"[1 2 3]"`), and enum and input object defaults are wrong.
-- Go 1.25, modernized code (`go fix`), staticcheck clean (`staticcheck.conf`).
-- A panic with a value that isn't an error, in an extension hook or a subscription, is an error in the result; it
-  crashed the process.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). "Upstream bug" marks a fix of a bug that
+upstream graphql-go has too (on its master, December 2026). **Breaking** marks a change that can need changes in
+users' code.
 
-## Changes
+### v0.9.1 — 2026-12-08
 
-### v0.9.1 (upstream v0.8.1 + 0.1.0)
+Upstream v0.8.1 + fork 0.1.0.
 
-Behaviour changes:
+#### Changed
 
-- `null` reaches resolvers as `nil` with its key present, for every type. From the query text it was
-  `*ast.NullValue`; from variables it was dropped, or replaced by the default; an enum's was `*sql.NullString`.
+- **Breaking:** `null` reaches resolvers as `nil` with its key present, for every type, given in the query text or in
+  variables (see [`null`](#null)). From the query text it was `*ast.NullValue`; from variables it was dropped, or
+  replaced by the default; an enum's was `*sql.NullString`.
 - An enum not given gets its default (was `*sql.NullString`).
-- `ResolveInfo.VariableValues`: a variable not given has no key (was `nil`), one given `null` is `nil`.
-- A variable's default applies only when the variable isn't given; given `null`, it's `null`.
-- A `null` for a non-null type is an error (a `null` literal reached the resolver).
-- `graphql.NullValue` is removed: nothing gave it.
-- The printer prints `null` (was `<nil>`).
-- Introspection `defaultValue` is a GraphQL literal for lists, input objects and enums (see Other changes). A default
-  given as `*ast.StringValue` (the fork's v0.8.4: its text shown as it is) isn't special any more: as any Go value,
-  it goes through the type's `Serialize`, which gives no sensible literal. Give list defaults as lists
-  (`[]any{1, 2}`); resolvers get them as given.
-- Go 1.25.
+- A variable's default applies only when the variable isn't given; a variable given `null` is `null`.
+- `ResolveInfo.VariableValues`: a variable given `null` is `nil`, one not given has no key (was `nil` for both).
+- **Breaking:** introspection: a default given as `*ast.StringValue` is no longer shown as its text (v0.8.4's
+  workaround for list defaults, see Fixed): it's a Go value like any other and gives no sensible literal. Give list
+  defaults as lists (`[]any{1, 2}`).
+- Go 1.25 (`go.mod`). The code is modernized (`go fix`) and staticcheck clean (`staticcheck.conf`).
+
+#### Added
+
+- `*ast.NullValue` encodes as JSON `null`.
+- Versioning: `.version` and `scripts/release.sh` (see [Versions](#versions)); this file.
+
+#### Removed
+
+- **Breaking:** `graphql.NullValue`: nothing gave it since v0.7.9 (the built-in scalars' branches returning it were
+  unreachable).
+- The CircleCI configuration (upstream's; the fork has no CI).
+
+#### Fixed
+
+- Upstream bug: introspection's `defaultValue` passed the argument, not its type, to `astFromValue` (since 2015): a
+  list default was Go text in a string (`"[1 2 3]"`), an enum default its internal value, an input object default Go
+  text. Now a GraphQL literal of the type, as graphql-js's `astFromValue`: lists, input objects (`{a: 1}`), enum
+  values by name, scalars by their `Serialize` (custom ones too), `null` list items and fields.
+- Upstream bug: a panic with a value that isn't an error (`panic("boom")`) in an extension hook, or in execution
+  outside field resolution, crashed the process; in a subscription it was dropped silently. Now an error in the
+  result.
+- Upstream bug: a field error raised as an already located error had no path. Now it gets the field's path and keeps
+  its locations, as graphql-js's `locatedError`.
+- A `null` literal for a non-null argument, input field or list item passed validation and reached the resolver; now
+  a validation error. A nullable variable with a default, given `null` for a non-null type, is an execution error.
+- The printer printed `null` as `<nil>`.
+- `examples/crud-null` checked for `graphql.NullValue`, which nothing gave: its `null` handling never worked.
+
+### Before v0.9.1
+
+Tagged with the upstream version they were based on, without `.version`.
+
+- **v0.8.4** — 2025-06-04: introspection shows a default given as `*ast.StringValue` as its text (a workaround for
+  list defaults, replaced in v0.9.1).
+- **v0.8.1, v0.8.2, v0.8.3** — 2025-02-18, upstream v0.8.1: an enum not given in an input object from variables is
+  left out of the arguments (was `*sql.NullString`).
+- **v0.7.9, v0.7.9.2, v0.7.9.3** — 2020-10, upstream v0.7.8: a `null` literal reaches resolvers as `*ast.NullValue`,
+  for every type (the built-in scalars gave `graphql.NullValue{}`, enums nothing); an enum given `null` in variables
+  as `*sql.NullString`.
+- **v0.7.8** — 2019-06-20, upstream v0.7.8: the `null` literal (parser, `ast.NullValue`, the built-in scalars give
+  `graphql.NullValue{}`, `examples/crud-null`); import paths `github.com/dimandzhi/graphql`.
