@@ -63,8 +63,11 @@ spec doesn't fix wording.
 
 ## Other changes
 
-- Introspection: a default value given as `*ast.StringValue` is shown as its text, as is (e.g. a database default
-  expression); other default values are printed as GraphQL literals.
+- Introspection: `defaultValue` is the default value as a GraphQL literal, by the argument's or input field's type,
+  as graphql-js's `astFromValue`: lists (`[1, 2, 3]`), input objects (`{a: 1}`), enum values by name (`RED` for
+  the internal value `"red"`), scalars by their `Serialize` (custom ones too), `null` (a default `*ast.NullValue`,
+  list items, fields). Upstream passes the argument instead of its type, so a list default is Go text in a string
+  (`"[1 2 3]"`), and enum and input object defaults are wrong.
 - Go 1.25, modernized code (`go fix`), staticcheck clean (`staticcheck.conf`).
 - A panic with a value that isn't an error, in an extension hook or a subscription, is an error in the result; it
   crashed the process.
@@ -83,4 +86,8 @@ Behaviour changes:
 - A `null` for a non-null type is an error (a `null` literal reached the resolver).
 - `graphql.NullValue` is removed: nothing gave it.
 - The printer prints `null` (was `<nil>`).
+- Introspection `defaultValue` is a GraphQL literal for lists, input objects and enums (see Other changes). A default
+  given as `*ast.StringValue` (the fork's v0.8.4: its text shown as it is) isn't special any more: as any Go value,
+  it goes through the type's `Serialize`, which gives no sensible literal. Give list defaults as lists
+  (`[]any{1, 2}`); resolvers get them as given.
 - Go 1.25.

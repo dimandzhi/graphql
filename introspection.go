@@ -2,9 +2,12 @@ package graphql
 
 import (
 	"fmt"
+	"math"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 
 	"github.com/dimandzhi/graphql/language/ast"
 	"github.com/dimandzhi/graphql/language/printer"
@@ -256,27 +259,22 @@ func init() {
 				Description: "A GraphQL-formatted string representing the default value for this " +
 					"input value.",
 				Resolve: func(p ResolveParams) (any, error) {
-					if inputVal, ok := p.Source.(*Argument); ok {
-						if inputVal.DefaultValue == nil {
-							return nil, nil
-						}
-						if isNullish(inputVal.DefaultValue) {
-							return nil, nil
-						}
-						if stringVal, isString := inputVal.DefaultValue.(*ast.StringValue); isString {
-							return stringVal.GetValue(), nil
-						}
-						astVal := astFromValue(inputVal.DefaultValue, inputVal)
-						return printer.Print(astVal), nil
+					var (
+						defaultValue any
+						ttype        Input
+					)
+					switch inputVal := p.Source.(type) {
+					case *Argument:
+						defaultValue, ttype = inputVal.DefaultValue, inputVal.Type
+					case *InputObjectField:
+						defaultValue, ttype = inputVal.DefaultValue, inputVal.Type
 					}
-					if inputVal, ok := p.Source.(*InputObjectField); ok {
-						if inputVal.DefaultValue == nil {
-							return nil, nil
-						}
-						if stringVal, isString := inputVal.DefaultValue.(*ast.StringValue); isString {
-							return stringVal.GetValue(), nil
-						}
-						astVal := astFromValue(inputVal.DefaultValue, inputVal)
+					// A nullish default isn't applied: no default. A default null
+					// is given as *ast.NullValue.
+					if isNullish(defaultValue) {
+						return nil, nil
+					}
+					if astVal := astFromValue(defaultValue, ttype); astVal != nil {
 						return printer.Print(astVal), nil
 					}
 					return nil, nil
@@ -689,96 +687,109 @@ func init() {
 // | Boolean       | Boolean              |
 // | String        | String / Enum Value  |
 // | Number        | Int / Float          |
-
+//
+// As graphql-js's astFromValue: a list item or input object field that is
+// null (nil, or *ast.NullValue) is a null literal; a leaf value is given by
+// its type's Serialize (an enum value's name, a custom scalar's output).
+// Returns nil for a value that has no literal (e.g. null for a non-null type).
 func astFromValue(value any, ttype Type) ast.Value {
-
 	if ttype, ok := ttype.(*NonNull); ok {
 		// Note: we're not checking that the result is non-null.
 		// This function is not responsible for validating the input value.
 		val := astFromValue(value, ttype.OfType)
+		if _, isNull := val.(*ast.NullValue); isNull {
+			return nil
+		}
 		return val
 	}
-	if isNullish(value) {
-		return nil
-	}
-	valueVal := reflect.ValueOf(value)
-	if !valueVal.IsValid() {
-		return nil
-	}
-	if valueVal.Type().Kind() == reflect.Pointer {
-		valueVal = valueVal.Elem()
-	}
-	if !valueVal.IsValid() {
-		return nil
+	if isNullValue(value) || isNullish(value) {
+		return newNullValue()
 	}
 
-	// Convert Golang slice to GraphQL list. If the Type is a list, but
-	// the value is not an array, convert the value using the list's item type.
-	if ttype, ok := ttype.(*List); ok {
-		if valueVal.Type().Kind() == reflect.Slice {
-			itemType := ttype.OfType
-			values := []ast.Value{}
-			for i := 0; i < valueVal.Len(); i++ {
-				item := valueVal.Index(i).Interface()
-				itemAST := astFromValue(item, itemType)
-				if itemAST != nil {
+	switch ttype := ttype.(type) {
+	case *List:
+		// Convert Golang slice to GraphQL list. If the value is not a slice,
+		// convert it using the list's item type: GraphQL accepts a single
+		// value as a "list of one".
+		valueVal := reflect.ValueOf(value)
+		if kind := valueVal.Kind(); kind == reflect.Slice || kind == reflect.Array {
+			values := make([]ast.Value, 0, valueVal.Len())
+			for i := range valueVal.Len() {
+				if itemAST := astFromValue(valueVal.Index(i).Interface(), ttype.OfType); itemAST != nil {
 					values = append(values, itemAST)
 				}
 			}
-			return ast.NewListValue(&ast.ListValue{
-				Values: values,
-			})
+			return ast.NewListValue(&ast.ListValue{Values: values})
 		}
-		// Because GraphQL will accept single values as a "list of one" when
-		// expecting a list, if there's a non-array value and an expected list type,
-		// create an AST using the list's item type.
-		val := astFromValue(value, ttype.OfType)
-		return val
-	}
-
-	if valueVal.Type().Kind() == reflect.Map {
-		// TODO: implement astFromValue from Map to Value
-	}
-
-	if value, ok := value.(bool); ok {
-		return ast.NewBooleanValue(&ast.BooleanValue{
-			Value: value,
-		})
-	}
-	if value, ok := value.(int); ok {
-		if ttype == Float {
-			return ast.NewIntValue(&ast.IntValue{
-				Value: fmt.Sprintf("%v.0", value),
-			})
+		return astFromValue(value, ttype.OfType)
+	case *InputObject:
+		valueMap, ok := value.(map[string]any)
+		if !ok {
+			return nil
 		}
-		return ast.NewIntValue(&ast.IntValue{
-			Value: fmt.Sprintf("%v", value),
-		})
-	}
-	if value, ok := value.(float32); ok {
-		return ast.NewFloatValue(&ast.FloatValue{
-			Value: fmt.Sprintf("%v", value),
-		})
-	}
-	if value, ok := value.(float64); ok {
-		return ast.NewFloatValue(&ast.FloatValue{
-			Value: fmt.Sprintf("%v", value),
-		})
-	}
-
-	if value, ok := value.(string); ok {
-		if _, ok := ttype.(*Enum); ok {
-			return ast.NewEnumValue(&ast.EnumValue{
-				Value: fmt.Sprintf("%v", value),
-			})
+		fields := ttype.Fields()
+		names := make([]string, 0, len(fields))
+		for name := range fields {
+			names = append(names, name)
 		}
-		return ast.NewStringValue(&ast.StringValue{
-			Value: fmt.Sprintf("%v", value),
-		})
+		sort.Strings(names)
+		var objectFields []*ast.ObjectField
+		for _, name := range names {
+			fieldValue, given := valueMap[name]
+			if !given {
+				continue
+			}
+			if fieldAST := astFromValue(fieldValue, fields[name].Type); fieldAST != nil {
+				objectFields = append(objectFields, ast.NewObjectField(&ast.ObjectField{
+					Name:  ast.NewName(&ast.Name{Value: name}),
+					Value: fieldAST,
+				}))
+			}
+		}
+		return ast.NewObjectValue(&ast.ObjectValue{Fields: objectFields})
+	case *Enum:
+		if name, ok := ttype.Serialize(value).(string); ok {
+			return ast.NewEnumValue(&ast.EnumValue{Value: name})
+		}
+		return nil
+	case *Scalar:
+		return astFromSerialized(ttype.Serialize(value), ttype == ID)
 	}
+	return nil
+}
 
+// integerString matches the text of an integer, as an ID given as Int.
+var integerString = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)$`)
+
+// astFromSerialized returns the literal of a scalar's serialized value.
+func astFromSerialized(serialized any, isID bool) ast.Value {
+	if isNullish(serialized) {
+		return nil
+	}
+	v := reflect.Indirect(reflect.ValueOf(serialized))
+	switch v.Kind() {
+	case reflect.Bool:
+		return ast.NewBooleanValue(&ast.BooleanValue{Value: v.Bool()})
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return ast.NewIntValue(&ast.IntValue{Value: strconv.FormatInt(v.Int(), 10)})
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return ast.NewIntValue(&ast.IntValue{Value: strconv.FormatUint(v.Uint(), 10)})
+	case reflect.Float32, reflect.Float64:
+		f := v.Float()
+		if math.IsInf(f, 0) {
+			return nil
+		}
+		if f == math.Trunc(f) && math.Abs(f) < 1e21 {
+			return ast.NewIntValue(&ast.IntValue{Value: strconv.FormatFloat(f, 'f', -1, 64)})
+		}
+		return ast.NewFloatValue(&ast.FloatValue{Value: strconv.FormatFloat(f, 'g', -1, 64)})
+	case reflect.String:
+		s := v.String()
+		if isID && integerString.MatchString(s) {
+			return ast.NewIntValue(&ast.IntValue{Value: s})
+		}
+		return ast.NewStringValue(&ast.StringValue{Value: s})
+	}
 	// fallback, treat as string
-	return ast.NewStringValue(&ast.StringValue{
-		Value: fmt.Sprintf("%v", value),
-	})
+	return ast.NewStringValue(&ast.StringValue{Value: fmt.Sprintf("%v", serialized)})
 }
