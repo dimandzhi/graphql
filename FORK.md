@@ -12,12 +12,12 @@ v0.8.1 + `.version` 0.1.0 = v0.9.1. The upstream version is the latest upstream 
 
 ## `null`
 
-Target: the [GraphQL specification, September 2026](https://spec.graphql.org/September2026/) (the latest edition),
-for input values only: Null Value, Input Objects, List and Non-Null input coercion (3.10–3.12), Values of Correct
-Type (5.6.1), Input Object Required Fields (5.6.4), Coercing Variable Values (6.1.2) and Coercing Field Arguments
-(6.4.1). The fork was checked against these sections (see below for the differences). The rest of the library is
-upstream's and isn't checked against any edition: upstream names none, it follows an older graphql-js, and its
-validation rules predate the June 2018 edition.
+Target: the [GraphQL specification, October 2016](https://spec.graphql.org/October2016/), the first edition with
+`null`, for input values: Null Value (2.9.5), Input Objects, Lists and Non-Null input coercion (3.1.6–3.1.8), the
+validation of arguments and variables (5.3.3.2, 5.7.2, 5.7.6), Coercing Variable Values (6.1.2) and Coercing Field
+Arguments (6.4.1). Upstream's validation rules are this edition's; the fork's `null` handling follows it, with one
+rule of later editions (see [Specification editions](#specification-editions)). The rest of the library is
+upstream's and isn't checked against any edition: upstream names none, it follows an older graphql-js.
 
 What a resolver gets in `p.Args`, the same for a literal in the query text and for variables:
 
@@ -39,19 +39,24 @@ used for it.
 
 Example: [examples/crud-null](examples/crud-null).
 
-## Differences from the specification
+## Specification editions
 
-Kept on purpose, stricter than the spec (upstream's rules, from editions before June 2018): a non-null input must be
-given explicitly.
+The input-value rules that changed after October 2016 (in June 2018, unchanged up to
+[September 2026](https://spec.graphql.org/September2026/); OneOf input objects came later), and the fork's:
 
-- A non-null argument or input field with a default value can't be left out: "is required but not provided". The
-  spec applies the default.
-- A nullable variable can't be used for a non-null argument or input field that has a default value. The spec allows
-  it.
-- A non-null variable can't have a default value ("is required and will not use the default value"). The spec
-  allows it.
+| Rule                                                              | October 2016                        | June 2018 – September 2026            | Fork             |
+|-------------------------------------------------------------------|-------------------------------------|---------------------------------------|------------------|
+| An input object field with a default, not given                   | left out (3.1.6)                    | the default (Input Objects)           | **the default**  |
+| A non-null argument with a default, not given                     | error (5.3.3.2)                     | the default (Required Arguments)      | error            |
+| A non-null input field with a default, not given                  | error (3.1.6, 3.1.8)                | the default (Input Object Required Fields) | error       |
+| A non-null variable with a default                                | invalid (5.7.2)                     | allowed (Coercing Variable Values)    | invalid          |
+| A nullable variable for a non-null argument or field with a default | invalid (5.7.6)                   | allowed (All Variable Usages Are Allowed) | invalid      |
+| A nullable variable with a default, given `null`, for a non-null type | error (3.1.8); 6.4.1 passes it on | error (Coercing Field Arguments)    | error            |
+| OneOf input objects (`@oneOf`)                                    | —                                   | in September 2026 (3.10.1)            | not supported    |
 
-Not supported, as upstream: OneOf input objects (`@oneOf`, 3.10.1).
+The one difference from October 2016: an input object field not given gets its default, as in later editions
+(upstream applies it to literals; the fork to variables too). The 6.4.1 row: October 2016's algorithm contradicts its
+own Non-Null rule (3.1.8); the fork follows 3.1.8, as June 2018 does.
 
 Error messages keep graphql-js's wording, e.g. a variable given `null` for a non-null type "was not provided"; the
 spec doesn't fix wording.
