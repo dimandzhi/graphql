@@ -379,7 +379,18 @@ func valueFromAST(valueAST ast.Value, ttype Input, variables map[string]any) any
 		// Note: we're not doing any checking that this variable is correct. We're
 		// assuming that this query has been validated and the variable usage here
 		// is of the correct type.
-		return variables[valueAST.Name.Value]
+		value := variables[valueAST.Name.Value]
+		// Validation lets a nullable variable with a default be used for a
+		// non-null type; given null, it is an execution error (spec: Coercing
+		// Field Arguments, Input Objects and Non-Null input coercion). Raised as
+		// a field error by the executor.
+		if _, isNonNull := ttype.(*NonNull); isNonNull && isNullValue(value) {
+			panic(gqlerrors.NewError(
+				fmt.Sprintf(`Variable "$%v" used for non-null type "%v" must not be null.`, valueAST.Name.Value, ttype),
+				[]ast.Node{valueAST}, "", nil, []int{}, nil,
+			))
+		}
+		return value
 	case *ast.NullValue:
 		return valueAST
 	}

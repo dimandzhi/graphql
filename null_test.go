@@ -289,6 +289,39 @@ func TestNull_ResolverArguments(t *testing.T) {
 			query: `query ($o: InNN) { n(nn: "x", o: $o) }`, vars: m{"o": m{"nn": "y", "lnn": l{1, nil}}},
 			wantErr: `In field "lnn": In element #1: Expected "Int!", found null.`,
 		},
+
+		// A nullable variable with a default may be used for a non-null type
+		// (validation); given null, it's an execution error.
+		{
+			name:  "nullable variable with default for non-null argument, value",
+			query: `query ($v: String = "x") { n(nn: $v) }`, vars: m{"v": "y"},
+			want: m{"nn": "y"},
+		},
+		{
+			name:  "nullable variable with default for non-null argument, not given",
+			query: `query ($v: String = "x") { n(nn: $v) }`, vars: m{},
+			want: m{"nn": "x"},
+		},
+		{
+			name:  "nullable variable with default for non-null argument, null",
+			query: `query ($v: String = "x") { n(nn: $v) }`, vars: m{"v": nil},
+			wantErr: `Variable "$v" used for non-null type "String!" must not be null.`,
+		},
+		{
+			name:  "nullable variable with default for non-null field, null",
+			query: `query ($v: String = "x") { n(nn: "a", o: {nn: $v}) }`, vars: m{"v": nil},
+			wantErr: `Variable "$v" used for non-null type "String!" must not be null.`,
+		},
+		{
+			name:  "nullable variable with default for non-null list item, null",
+			query: `query ($v: Int = 1) { n(nn: "a", o: {nn: "b", lnn: [2, $v]}) }`, vars: m{"v": nil},
+			wantErr: `Variable "$v" used for non-null type "Int!" must not be null.`,
+		},
+		{
+			name:  "nullable variable with default for non-null directive argument, null",
+			query: `query ($b: Boolean = false) { f @skip(if: $b) }`, vars: m{"b": nil},
+			wantErr: `Variable "$b" used for non-null type "Boolean!" must not be null.`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got = nil
@@ -357,5 +390,30 @@ func TestNull_JSON(t *testing.T) {
 	const want = `{"l":[1,null],"o":{"ed":"green","s":null,"sd":"def"},"s":null}`
 	if string(b) != want {
 		t.Fatalf("JSON:\n got %s\nwant %s", b, want)
+	}
+}
+
+// A variable given null for a non-null type is a field error: the field is
+// null, the error has the variable's location and the field's path.
+func TestNull_NonNullVariableNullIsFieldError(t *testing.T) {
+	var got map[string]any
+	schema := nullTestSchema(t, &got)
+	result := graphql.Do(graphql.Params{
+		Schema:         schema,
+		RequestString:  `query ($v: String = "x") { f n(nn: $v) }`,
+		VariableValues: m{"v": nil},
+	})
+	if want := (m{"f": "ok", "n": nil}); !reflect.DeepEqual(result.Data, want) {
+		t.Fatalf("data: got %#v, want %#v", result.Data, want)
+	}
+	if len(result.Errors) != 1 {
+		t.Fatalf("want 1 error, got %v", result.Errors)
+	}
+	err := result.Errors[0]
+	if len(err.Locations) != 1 || err.Locations[0].Line != 1 || err.Locations[0].Column != 36 {
+		t.Errorf("locations: got %#v, want line 1 column 36 ($v)", err.Locations)
+	}
+	if !reflect.DeepEqual(err.Path, []any{"n"}) {
+		t.Errorf("path: got %#v, want [n]", err.Path)
 	}
 }

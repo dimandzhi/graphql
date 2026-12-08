@@ -17,6 +17,13 @@ func NewLocatedErrorWithPath(err any, nodes []ast.Node, path []any) *gqlerrors.E
 
 func newLocatedError(err any, nodes []ast.Node, path []any) *gqlerrors.Error {
 	if err, ok := err.(*gqlerrors.Error); ok {
+		// Already located: keep its locations, add the path if it has none
+		// (as graphql-js's locatedError does).
+		if err.Path == nil && path != nil {
+			located := *err
+			located.Path = path
+			return &located
+		}
 		return err
 	}
 
