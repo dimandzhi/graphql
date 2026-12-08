@@ -109,7 +109,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). "Up
 upstream graphql-go has too (on its master, December 2026). **Breaking** marks a change that can need changes in
 users' code.
 
-### Unreleased
+### v0.9.2 — 2026-12-08
+
+Upstream v0.8.1 + fork 0.1.1.
 
 #### Removed
 
