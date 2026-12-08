@@ -109,6 +109,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). "Up
 upstream graphql-go has too (on its master, December 2026). **Breaking** marks a change that can need changes in
 users' code.
 
+### Unreleased
+
+#### Removed
+
+- The dependency on `github.com/dimandzhi/handler`: only `examples/crud-null` used it (and it required the fork's
+  v0.8.1 back). The fork has no dependencies, as upstream; the example serves GraphQL with `net/http`.
+
+#### Added
+
+- `FORK.md`: the changelog, how to merge upstream.
+
 ### v0.9.1 — 2026-12-08
 
 Upstream v0.8.1 + fork 0.1.0.

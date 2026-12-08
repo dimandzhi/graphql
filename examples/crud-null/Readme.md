@@ -26,3 +26,12 @@ Clear `info` and `price` with `null` (an argument not given is kept)
 
 ## Delete
 `http://localhost:8080/graphql?query=mutation+_{delete(id:1){id,name,info,price}}`
+
+## Null in variables
+POST a JSON body with `query` and `variables`: an argument given `null` is cleared, one not given is kept    
+```sh
+curl -H 'Content-Type: application/json' -d '{
+  "query": "mutation ($id: Int!, $info: String) { update(id: $id, info: $info) { id name info price } }",
+  "variables": {"id": 1, "info": null}
+}' http://localhost:8080/graphql
+```

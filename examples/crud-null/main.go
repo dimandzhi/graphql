@@ -1,11 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"log"
 	"math/rand"
 	"net/http"
 
 	"github.com/dimandzhi/graphql"
-	"github.com/dimandzhi/handler"
 )
 
 type Product struct {
@@ -206,12 +207,40 @@ func main() {
 	// Primary data initialization
 	initProductsData(&products)
 
-	h := handler.New(&handler.Config{
-		Schema:   &schema,
-		Pretty:   true,
-		GraphiQL: true,
-	})
+	http.HandleFunc("/graphql", serveGraphQL)
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
 
-	http.Handle("/graphql", h)
-	http.ListenAndServe(":8080", nil)
+// serveGraphQL runs a GraphQL request: GET with the query in the URL
+// (?query=...), or POST with a JSON body {"query", "variables",
+// "operationName"}.
+func serveGraphQL(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Query         string         `json:"query"`
+		Variables     map[string]any `json:"variables"`
+		OperationName string         `json:"operationName"`
+	}
+	switch r.Method {
+	case http.MethodGet:
+		request.Query = r.URL.Query().Get("query")
+	case http.MethodPost:
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	default:
+		http.Error(w, "use GET or POST", http.StatusMethodNotAllowed)
+		return
+	}
+	result := graphql.Do(graphql.Params{
+		Schema:         schema,
+		RequestString:  request.Query,
+		VariableValues: request.Variables,
+		OperationName:  request.OperationName,
+		Context:        r.Context(),
+	})
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(result); err != nil {
+		log.Print(err)
+	}
 }
