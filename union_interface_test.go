@@ -511,7 +511,7 @@ func TestUnionIntersectionTypes_GetsExecutionInfoInResolver(t *testing.T) {
 		},
 		ResolveType: func(p graphql.ResolveTypeParams) *graphql.Object {
 			encounteredSchema = p.Info.Schema
-			encounteredContextValue, _ = p.Context.Value("authToken").(string)
+			encounteredContextValue, _ = p.Context.Value(ctxKey("authToken")).(string)
 			encounteredRootValue = p.Info.RootValue.(*testPerson).Name
 			return personType2
 		},
@@ -559,7 +559,7 @@ func TestUnionIntersectionTypes_GetsExecutionInfoInResolver(t *testing.T) {
 
 	// create context
 	ctx := context.Background()
-	ctx = context.WithValue(ctx, "authToken", "contextStringValue123")
+	ctx = context.WithValue(ctx, ctxKey("authToken"), "contextStringValue123")
 
 	// execute
 	ep := graphql.ExecuteParams{

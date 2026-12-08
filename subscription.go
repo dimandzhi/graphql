@@ -92,16 +92,15 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 	go func() {
 		defer close(resultChannel)
 		defer func() {
-			if err := recover(); err != nil {
-				e, ok := err.(error)
+			if r := recover(); r != nil {
+				e, ok := r.(error)
 				if !ok {
-					return
+					e = fmt.Errorf("%v", r)
 				}
 				resultChannel <- &Result{
 					Errors: gqlerrors.FormatErrors(e),
 				}
 			}
-			return
 		}()
 
 		exeContext, err := buildExecutionContext(buildExecutionCtxParams{
@@ -202,9 +201,8 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 			return
 		}
 
-		switch fieldResult.(type) {
+		switch sub := fieldResult.(type) {
 		case chan any:
-			sub := fieldResult.(chan any)
 			for {
 				select {
 				case <-p.Context.Done():

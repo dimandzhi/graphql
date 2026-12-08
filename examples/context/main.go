@@ -12,6 +12,11 @@ import (
 
 var Schema graphql.Schema
 
+// ctxKey is the type of context keys of this package.
+type ctxKey string
+
+const currentUserKey ctxKey = "currentUser"
+
 var userType = graphql.NewObject(
 	graphql.ObjectConfig{
 		Name: "User",
@@ -33,7 +38,7 @@ var queryType = graphql.NewObject(
 			"me": &graphql.Field{
 				Type: userType,
 				Resolve: func(p graphql.ResolveParams) (any, error) {
-					return p.Context.Value("currentUser"), nil
+					return p.Context.Value(currentUserKey), nil
 				},
 			},
 		},
@@ -47,7 +52,7 @@ func graphqlHandler(w http.ResponseWriter, r *http.Request) {
 	result := graphql.Do(graphql.Params{
 		Schema:        Schema,
 		RequestString: r.URL.Query().Get("query"),
-		Context:       context.WithValue(context.Background(), "currentUser", user),
+		Context:       context.WithValue(context.Background(), currentUserKey, user),
 	})
 	if len(result.Errors) > 0 {
 		log.Printf("wrong result, unexpected errors: %v", result.Errors)

@@ -13,6 +13,11 @@ type User struct {
 	ID int `json:"id"`
 }
 
+// ctxKey is the type of context keys of this package.
+type ctxKey string
+
+const currentUserKey ctxKey = "currentUser"
+
 var UserType = graphql.NewObject(graphql.ObjectConfig{
 	Name: "User",
 	Fields: graphql.Fields{
@@ -54,7 +59,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	ctx := context.WithValue(context.Background(), "currentUser", User{ID: 100})
+	ctx := context.WithValue(context.Background(), currentUserKey, User{ID: 100})
 	// Instead of trying to modify context within a resolve function, use:
 	// `graphql.Params.RootObject` is a mutable optional variable and available on
 	// each resolve function via: `graphql.ResolveParams.Info.RootValue`.

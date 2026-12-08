@@ -3,8 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
 	"net/http"
+	"os"
 
 	"github.com/dimandzhi/graphql"
 )
@@ -102,7 +102,7 @@ func main() {
 // Helper function to import json from file to map
 func importJSONDataFromFile(fileName string, result any) (isOK bool) {
 	isOK = true
-	content, err := ioutil.ReadFile(fileName)
+	content, err := os.ReadFile(fileName)
 	if err != nil {
 		fmt.Print("Error:", err)
 		isOK = false

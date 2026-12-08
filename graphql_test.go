@@ -9,6 +9,9 @@ import (
 	"github.com/dimandzhi/graphql/testutil"
 )
 
+// ctxKey is the type of context keys in tests.
+type ctxKey string
+
 type T struct {
 	Query     string
 	Schema    graphql.Schema
@@ -137,8 +140,7 @@ func TestBasicGraphQLExample(t *testing.T) {
 		t.Fatalf("wrong result, unexpected errors: %v", err.Error())
 	}
 	query := "{ hello }"
-	var expected any
-	expected = map[string]any{
+	var expected any = map[string]any{
 		"hello": "world",
 	}
 
@@ -157,7 +159,7 @@ func TestBasicGraphQLExample(t *testing.T) {
 
 func TestThreadsContextFromParamsThrough(t *testing.T) {
 	extractFieldFromContextFn := func(p graphql.ResolveParams) (any, error) {
-		return p.Context.Value(p.Args["key"]), nil
+		return p.Context.Value(ctxKey(p.Args["key"].(string))), nil
 	}
 
 	schema, err := graphql.NewSchema(graphql.SchemaConfig{
@@ -182,7 +184,7 @@ func TestThreadsContextFromParamsThrough(t *testing.T) {
 	result := graphql.Do(graphql.Params{
 		Schema:        schema,
 		RequestString: query,
-		Context:       context.WithValue(context.TODO(), "a", "xyz"),
+		Context:       context.WithValue(context.TODO(), ctxKey("a"), "xyz"),
 	})
 	if len(result.Errors) > 0 {
 		t.Fatalf("wrong result, unexpected errors: %v", result.Errors)

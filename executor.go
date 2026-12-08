@@ -53,8 +53,12 @@ func Execute(p ExecuteParams) (result *Result) {
 		result := &Result{}
 
 		defer func() {
-			if err := recover(); err != nil {
-				result.Errors = append(result.Errors, gqlerrors.FormatError(err.(error)))
+			if r := recover(); r != nil {
+				err, ok := r.(error)
+				if !ok {
+					err = fmt.Errorf("%v", r)
+				}
+				result.Errors = append(result.Errors, gqlerrors.FormatError(err))
 			}
 			resultChannel <- result
 		}()
@@ -70,7 +74,7 @@ func Execute(p ExecuteParams) (result *Result) {
 		})
 
 		if err != nil {
-			result.Errors = append(result.Errors, gqlerrors.FormatError(err.(error)))
+			result.Errors = append(result.Errors, gqlerrors.FormatError(err))
 			resultChannel <- result
 			return
 		}
@@ -913,11 +917,7 @@ func defaultResolveTypeFn(p ResolveTypeParams, abstractType Abstract) *Object {
 		if possibleType.IsTypeOf == nil {
 			continue
 		}
-		isTypeOfParams := IsTypeOfParams{
-			Value:   p.Value,
-			Info:    p.Info,
-			Context: p.Context,
-		}
+		isTypeOfParams := IsTypeOfParams(p)
 		if res := possibleType.IsTypeOf(isTypeOfParams); res {
 			return possibleType
 		}
