@@ -1,7 +1,6 @@
 package graphql
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -18,6 +17,10 @@ import (
 // Prepares an object map of variableValues of the correct type based on the
 // provided variable definitions and arbitrary input. If the input cannot be
 // parsed to match the variable definitions, a GraphQLError will be returned.
+//
+// A variable given null is an explicit null, *ast.NullValue, as a null literal
+// gives. A variable not given is nil (or its default): an argument or an input
+// object field using it gets its own default, or is left out.
 func getVariableValues(
 	schema Schema,
 	definitionASTs []*ast.VariableDefinition,
@@ -28,13 +31,27 @@ func getVariableValues(
 			continue
 		}
 		varName := defAST.Variable.Name.Value
-		if varValue, err := getVariableValue(schema, defAST, inputs[varName]); err != nil {
+		input, isSet := inputs[varName]
+		varValue, err := getVariableValue(schema, defAST, input, isSet)
+		if err != nil {
 			return values, err
-		} else {
-			values[varName] = varValue
 		}
+		values[varName] = varValue
 	}
 	return values, nil
+}
+
+// newNullValue returns an explicit null, the value of a null literal.
+func newNullValue() *ast.NullValue {
+	return ast.NewNullValue(&ast.NullValue{})
+}
+
+// isNullValue tells whether value is an explicit null (*ast.NullValue): a null
+// literal, or a null given in variables and already coerced (e.g. a literal
+// that PlanCache's normalization turned into a variable).
+func isNullValue(value any) bool {
+	_, isNull := value.(*ast.NullValue)
+	return isNull
 }
 
 // Prepares an object map of argument values given a list of argument
@@ -69,8 +86,9 @@ func getArgumentValues(
 }
 
 // Given a variable definition, and any value of input, return a value which
-// adheres to the variable definition, or throw an error.
-func getVariableValue(schema Schema, definitionAST *ast.VariableDefinition, input any) (any, error) {
+// adheres to the variable definition, or throw an error. isSet tells whether
+// the input was given at all: a variable not given gets its default.
+func getVariableValue(schema Schema, definitionAST *ast.VariableDefinition, input any, isSet bool) (any, error) {
 	ttype, err := typeFromAST(schema, definitionAST.Type)
 	if err != nil {
 		return nil, err
@@ -89,12 +107,16 @@ func getVariableValue(schema Schema, definitionAST *ast.VariableDefinition, inpu
 		)
 	}
 
+	if isNullValue(input) {
+		input = nil
+	}
+	if !isSet && definitionAST.DefaultValue != nil {
+		return valueFromAST(definitionAST.DefaultValue, ttype, nil), nil
+	}
 	isValid, messages := isValidInputValue(input, ttype)
 	if isValid {
-		if isNullish(input) {
-			if definitionAST.DefaultValue != nil {
-				return valueFromAST(definitionAST.DefaultValue, ttype, nil), nil
-			}
+		if !isSet {
+			return nil, nil
 		}
 		return coerceValue(ttype, input), nil
 	}
@@ -131,14 +153,13 @@ func getVariableValue(schema Schema, definitionAST *ast.VariableDefinition, inpu
 }
 
 // Given a type and any value, return a runtime value coerced to match the type.
+//
+// The value is given (callers handle a value not given): null is an explicit
+// null, *ast.NullValue, as a null literal gives. An input object field not
+// given gets its default, or is left out.
 func coerceValue(ttype Input, value any) any {
-	if ttype, isENUM := ttype.(*Enum); isENUM {
-		if parsed := ttype.ParseValue(value); !isNullish(parsed) {
-			return parsed
-		}
-		return new(sql.NullString)
-	} else if isNullish(value) {
-		return nil
+	if isNullValue(value) || isNullish(value) {
+		return newNullValue()
 	}
 	switch ttype := ttype.(type) {
 	case *NonNull:
@@ -147,9 +168,8 @@ func coerceValue(ttype Input, value any) any {
 		var values = []any{}
 		valType := reflect.ValueOf(value)
 		if valType.Kind() == reflect.Slice {
-			for i := 0; i < valType.Len(); i++ {
-				val := valType.Index(i).Interface()
-				values = append(values, coerceValue(ttype.OfType, val))
+			for i := range valType.Len() {
+				values = append(values, coerceValue(ttype.OfType, valType.Index(i).Interface()))
 			}
 			return values
 		}
@@ -157,22 +177,13 @@ func coerceValue(ttype Input, value any) any {
 	case *InputObject:
 		var obj = map[string]any{}
 		valueMap, _ := value.(map[string]any)
-		if valueMap == nil {
-			valueMap = map[string]any{}
-		}
-
 		for name, field := range ttype.Fields() {
-			value, isSet := valueMap[name]
-			fieldValue := coerceValue(field.Type, value)
-			if isNullish(fieldValue) {
-				fieldValue = field.DefaultValue
-			}
-			if !isNullish(fieldValue) {
-				_, isEnum := field.Type.(*Enum)
-				if isEnum && !isSet {
-					continue
+			if fieldValue, isSet := valueMap[name]; isSet {
+				if fieldValue = coerceValue(field.Type, fieldValue); fieldValue != nil {
+					obj[name] = fieldValue
 				}
-				obj[name] = fieldValue
+			} else if !isNullish(field.DefaultValue) {
+				obj[name] = field.DefaultValue
 			}
 		}
 		return obj
@@ -181,7 +192,9 @@ func coerceValue(ttype Input, value any) any {
 			return parsed
 		}
 	case *Enum:
-		// already handeled
+		if parsed := ttype.ParseValue(value); !isNullish(parsed) {
+			return parsed
+		}
 	}
 
 	return nil
@@ -221,7 +234,7 @@ func typeFromAST(schema Schema, inputTypeAST ast.Type) (Type, error) {
 // accepted for that type. This is primarily useful for validating the
 // runtime values of query variables.
 func isValidInputValue(value any, ttype Input) (bool, []string) {
-	if isNullish(value) {
+	if isNullValue(value) || isNullish(value) {
 		if ttype, ok := ttype.(*NonNull); ok {
 			if ttype.OfType.Name() != "" {
 				return false, []string{fmt.Sprintf(`Expected "%v!", found null.`, ttype.OfType.Name())}
@@ -284,10 +297,8 @@ func isValidInputValue(value any, ttype Input) (bool, []string) {
 		// Ensure every defined field is valid.
 		for _, fieldName := range fieldNames {
 			_, messages := isValidInputValue(valueMap[fieldName], fields[fieldName].Type)
-			if messages != nil {
-				for _, message := range messages {
-					messagesReduce = append(messagesReduce, fmt.Sprintf(`In field "%v": %v`, fieldName, message))
-				}
+			for _, message := range messages {
+				messagesReduce = append(messagesReduce, fmt.Sprintf(`In field "%v": %v`, fieldName, message))
 			}
 		}
 		return (len(messagesReduce) == 0), messagesReduce
@@ -322,8 +333,6 @@ func isNullish(src any) bool {
 		if !value.IsValid() {
 			return true
 		}
-	case reflect.Int:
-		return math.IsNaN(float64(value.Int()))
 	case reflect.Float32, reflect.Float64:
 		return math.IsNaN(float64(value.Float()))
 	}
@@ -381,7 +390,12 @@ func valueFromAST(valueAST ast.Value, ttype Input, variables map[string]any) any
 		values := []any{}
 		if valueAST, ok := valueAST.(*ast.ListValue); ok {
 			for _, itemAST := range valueAST.Values {
-				values = append(values, valueFromAST(itemAST, ttype.OfType, variables))
+				item := valueFromAST(itemAST, ttype.OfType, variables)
+				if item == nil {
+					// A variable not given is null in a list.
+					item = newNullValue()
+				}
+				values = append(values, item)
 			}
 			return values
 		}
@@ -407,7 +421,9 @@ func valueFromAST(valueAST ast.Value, ttype Input, variables map[string]any) any
 			var value any
 			if of, ok = fieldASTs[name]; ok {
 				value = valueFromAST(of.Value, field.Type, variables)
-			} else {
+			}
+			if value == nil {
+				// Not given, or given a variable not given.
 				value = field.DefaultValue
 			}
 			if !isNullish(value) {

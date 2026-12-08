@@ -3,9 +3,9 @@ package main
 import (
 	"math/rand"
 	"net/http"
-	"time"
 
 	"github.com/dimandzhi/graphql"
+	"github.com/dimandzhi/graphql/language/ast"
 	"github.com/dimandzhi/handler"
 )
 
@@ -43,7 +43,7 @@ var queryType = graphql.NewObject(
 		Name: "Query",
 		Fields: graphql.Fields{
 			/* Get (read) single product by id
-			   http://localhost:8080/product?query={product(id:1){name,info,price}}
+			   http://localhost:8080/graphql?query={product(id:1){name,info,price}}
 			*/
 			"product": &graphql.Field{
 				Type:        productType,
@@ -67,7 +67,7 @@ var queryType = graphql.NewObject(
 				},
 			},
 			/* Get (read) product list
-			   http://localhost:8080/product?query={list{id,name,info,price}}
+			   http://localhost:8080/graphql?query={list{id,name,info,price}}
 			*/
 			"list": &graphql.Field{
 				Type:        graphql.NewList(productType),
@@ -83,7 +83,7 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 	Name: "Mutation",
 	Fields: graphql.Fields{
 		/* Create new product item
-		http://localhost:8080/product?query=mutation+_{create(name:"Inca Kola",info:"Inca Kola is a soft drink that was created in Peru in 1935 by British immigrant Joseph Robinson Lindley using lemon verbena (wiki)",price:1.99){id,name,info,price}}
+		http://localhost:8080/graphql?query=mutation+_{create(name:"Inca Kola",info:"Inca Kola is a soft drink that was created in Peru in 1935 by British immigrant Joseph Robinson Lindley using lemon verbena (wiki)",price:1.99){id,name,info,price}}
 		*/
 		"create": &graphql.Field{
 			Type:        productType,
@@ -100,7 +100,6 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 				},
 			},
 			Resolve: func(params graphql.ResolveParams) (any, error) {
-				rand.Seed(time.Now().UnixNano())
 				product := Product{
 					ID:    int64(rand.Intn(100000)), // generate random ID
 					Name:  params.Args["name"].(string),
@@ -113,7 +112,7 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 		},
 
 		/* Update product by id
-		   http://localhost:8080/product?query=mutation+_{update(id:1,price:3.95){id,name,info,price}}
+		   http://localhost:8080/graphql?query=mutation+_{update(id:1,price:3.95){id,name,info,price}}
 		*/
 		"update": &graphql.Field{
 			Type:        productType,
@@ -136,19 +135,24 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 				id, _ := params.Args["id"].(int)
 				name, nameOk := params.Args["name"].(string)
 
-				// Handling null with type switch and nullable type
-				info, infoOk := graphql.GetNullable(graphql.String), false
+				// A null literal is given to the resolver as *ast.NullValue,
+				// an argument not given is missing from params.Args.
 
+				// Handling null with type switch and nullable type
+				var (
+					info   graphql.Nullable
+					infoOk bool
+				)
 				switch v := params.Args["info"].(type) {
 				case string:
 					info, infoOk = v, true
-				case graphql.NullValue:
+				case *ast.NullValue:
 					info, infoOk = nil, true
 				}
 
 				// Handling null with boolean and handling separately later
 				price, priceOk := params.Args["price"].(float64)
-				_, priceNull := params.Args["price"].(graphql.NullValue)
+				_, priceNull := params.Args["price"].(*ast.NullValue)
 
 				product := Product{}
 				for i, p := range products {
@@ -176,7 +180,7 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 		},
 
 		/* Delete product by id
-		   http://localhost:8080/product?query=mutation+_{delete(id:1){id,name,info,price}}
+		   http://localhost:8080/graphql?query=mutation+_{delete(id:1){id,name,info,price}}
 		*/
 		"delete": &graphql.Field{
 			Type:        productType,

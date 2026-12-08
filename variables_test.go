@@ -680,7 +680,7 @@ func TestVariables_NullableScalars_AllowsNullableInputsToBeSetToNullInAVariable(
 	}
 	expected := &graphql.Result{
 		Data: map[string]any{
-			"fieldWithNullableStringInput": nil,
+			"fieldWithNullableStringInput": "null", // a variable given null is an argument given null (the fork; graphql-js too)
 		},
 	}
 
@@ -941,7 +941,7 @@ func TestVariables_ListsAndNullability_AllowsListsToBeNull(t *testing.T) {
 
 	expected := &graphql.Result{
 		Data: map[string]any{
-			"list": nil,
+			"list": "null", // a variable given null is an argument given null (the fork; graphql-js too)
 		},
 	}
 	ast := testutil.TestParse(t, doc)
@@ -1124,7 +1124,7 @@ func TestVariables_ListsAndNullability_AllowsListsOfNonNullsToBeNull(t *testing.
 	}
 	expected := &graphql.Result{
 		Data: map[string]any{
-			"listNN": nil,
+			"listNN": "null", // a variable given null is an argument given null (the fork; graphql-js too)
 		},
 	}
 	ast := testutil.TestParse(t, doc)

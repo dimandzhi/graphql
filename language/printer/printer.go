@@ -389,11 +389,9 @@ var printDocASTReducer = map[string]visitor.VisitFunc{
 		return visitor.ActionNoChange, nil
 	},
 	"NullValue": func(p visitor.VisitFuncParams) (string, any) {
-		switch node := p.Node.(type) {
-		case *ast.NullValue:
-			return visitor.ActionUpdate, fmt.Sprintf("%v", node.Value)
-		case map[string]any:
-			return visitor.ActionUpdate, getMapValueString(node, "Value")
+		switch p.Node.(type) {
+		case *ast.NullValue, map[string]any:
+			return visitor.ActionUpdate, "null"
 		}
 		return visitor.ActionNoChange, nil
 	},

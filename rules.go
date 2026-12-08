@@ -326,7 +326,7 @@ func getSuggestedTypeNames(schema *Schema, ttype Output, fieldName string) []str
 // that may be the result of a typo.
 func getSuggestedFieldNames(schema *Schema, ttype Output, fieldName string) []string {
 
-	fields := FieldDefinitionMap{}
+	var fields FieldDefinitionMap
 	switch ttype := ttype.(type) {
 	case *Object:
 		fields = ttype.Fields()
@@ -1038,7 +1038,7 @@ func NoUnusedFragmentsRule(context *ValidationContext) *ValidationRuleInstance {
 						}
 
 						isFragNameUsed, ok := fragmentNameUsed[defName]
-						if !ok || isFragNameUsed != true {
+						if !ok || !isFragNameUsed {
 							reportError(
 								context,
 								fmt.Sprintf(`Fragment "%v" is never used.`, defName),
@@ -1743,7 +1743,7 @@ func isValidLiteralValue(ttype Input, valueAST ast.Value) (bool, []string) {
 		if e := ttype.Error(); e != nil {
 			return false, []string{e.Error()}
 		}
-		if valueAST == nil {
+		if valueAST == nil || valueAST.GetKind() == kinds.NullValue {
 			if ttype.OfType.Name() != "" {
 				return false, []string{fmt.Sprintf(`Expected "%v!", found null.`, ttype.OfType.Name())}
 			}

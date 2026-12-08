@@ -17,7 +17,7 @@ import (
 func coerceInt(value any) any {
 	switch value := value.(type) {
 	case bool:
-		if value == true {
+		if value {
 			return 1
 		}
 		return 0
@@ -132,7 +132,7 @@ func coerceInt(value any) any {
 		}
 		return coerceInt(*value)
 	case string:
-		val, err := strconv.ParseFloat(value, 0)
+		val, err := strconv.ParseFloat(value, 64)
 		if err != nil {
 			return nil
 		}
@@ -162,8 +162,6 @@ var Int = NewScalar(ScalarConfig{
 			if intValue, err := strconv.Atoi(valueAST.Value); err == nil {
 				return intValue
 			}
-		case *ast.NullValue:
-			return NullValue{}
 		}
 		return nil
 	},
@@ -172,7 +170,7 @@ var Int = NewScalar(ScalarConfig{
 func coerceFloat(value any) any {
 	switch value := value.(type) {
 	case bool:
-		if value == true {
+		if value {
 			return 1.0
 		}
 		return 0.0
@@ -266,7 +264,7 @@ func coerceFloat(value any) any {
 		}
 		return coerceFloat(*value)
 	case string:
-		val, err := strconv.ParseFloat(value, 0)
+		val, err := strconv.ParseFloat(value, 64)
 		if err != nil {
 			return nil
 		}
@@ -301,8 +299,6 @@ var Float = NewScalar(ScalarConfig{
 			if floatValue, err := strconv.ParseFloat(valueAST.Value, 64); err == nil {
 				return floatValue
 			}
-		case *ast.NullValue:
-			return NullValue{}
 		}
 		return nil
 	},
@@ -330,10 +326,7 @@ var String = NewScalar(ScalarConfig{
 		switch valueAST := valueAST.(type) {
 		case *ast.StringValue:
 			return valueAST.Value
-		case *ast.NullValue:
-			return NullValue{}
 		}
-
 		return nil
 	},
 })
@@ -492,8 +485,6 @@ var Boolean = NewScalar(ScalarConfig{
 		switch valueAST := valueAST.(type) {
 		case *ast.BooleanValue:
 			return valueAST.Value
-		case *ast.NullValue:
-			return NullValue{}
 		}
 		return nil
 	},
@@ -515,8 +506,6 @@ var ID = NewScalar(ScalarConfig{
 			return valueAST.Value
 		case *ast.StringValue:
 			return valueAST.Value
-		case *ast.NullValue:
-			return NullValue{}
 		}
 		return nil
 	},
@@ -575,8 +564,6 @@ var DateTime = NewScalar(ScalarConfig{
 		switch valueAST := valueAST.(type) {
 		case *ast.StringValue:
 			return unserializeDateTime(valueAST.Value)
-		case *ast.NullValue:
-			return NullValue{}
 		}
 		return nil
 	},
