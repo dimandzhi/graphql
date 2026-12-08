@@ -112,8 +112,12 @@ type executionContext struct {
 	Root           any
 	Operation      ast.Definition
 	VariableValues map[string]any
-	Errors         []gqlerrors.FormattedError
-	Context        context.Context
+	// resolverVariableValues are VariableValues as resolvers get them: a
+	// variable given null is nil, one not given has no key (VariableValues:
+	// *ast.NullValue, nil).
+	resolverVariableValues map[string]any
+	Errors                 []gqlerrors.FormattedError
+	Context                context.Context
 }
 
 func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, error) {
@@ -158,6 +162,7 @@ func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, error)
 	eCtx.Root = p.Root
 	eCtx.Operation = operation
 	eCtx.VariableValues = variableValues
+	eCtx.resolverVariableValues = resolverVariableValues(variableValues)
 	eCtx.Context = p.Context
 	return eCtx, nil
 }
@@ -640,7 +645,7 @@ func resolveField(eCtx *executionContext, parentType *Object, source any, fieldA
 		Fragments:      eCtx.Fragments,
 		RootValue:      eCtx.Root,
 		Operation:      eCtx.Operation,
-		VariableValues: eCtx.VariableValues,
+		VariableValues: eCtx.resolverVariableValues,
 	}
 
 	var resolveFnError error

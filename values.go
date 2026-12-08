@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -56,6 +57,10 @@ func isNullValue(value any) bool {
 
 // Prepares an object map of argument values given a list of argument
 // definitions and list of argument AST nodes.
+//
+// The values are the resolvers': an argument, input object field or list item
+// given null is nil, with its key present; one not given has its default, or
+// no key.
 func getArgumentValues(
 	argDefs []*Argument, argASTs []*ast.Argument,
 	variableValues map[string]any) map[string]any {
@@ -79,10 +84,54 @@ func getArgumentValues(
 			tmp = argDef.DefaultValue
 		}
 		if !isNullish(tmp) {
-			results[argDef.PrivateName] = tmp
+			results[argDef.PrivateName] = nullsToNil(tmp)
 		}
 	}
 	return results
+}
+
+// nullsToNil returns value with its explicit nulls (*ast.NullValue, the
+// execution's own) replaced by nil, as resolvers get them: in input objects
+// with the key present, in lists as items. Maps and lists without one are
+// returned as they are, the others are copied: variable values are shared.
+func nullsToNil(value any) any {
+	if !hasNullValue(value) {
+		return value
+	}
+	switch value := value.(type) {
+	case *ast.NullValue:
+		return nil
+	case map[string]any:
+		m := make(map[string]any, len(value))
+		for k, item := range value {
+			m[k] = nullsToNil(item)
+		}
+		return m
+	case []any:
+		l := make([]any, len(value))
+		for i, item := range value {
+			l[i] = nullsToNil(item)
+		}
+		return l
+	}
+	return value
+}
+
+// hasNullValue tells whether value is, or contains, an explicit null.
+func hasNullValue(value any) bool {
+	switch value := value.(type) {
+	case *ast.NullValue:
+		return true
+	case map[string]any:
+		for _, item := range value {
+			if hasNullValue(item) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(value, hasNullValue)
+	}
+	return false
 }
 
 // Given a variable definition, and any value of input, return a value which
@@ -463,4 +512,17 @@ func invariantf(condition bool, format string, a ...any) error {
 		return gqlerrors.NewFormattedError(fmt.Sprintf(format, a...))
 	}
 	return nil
+}
+
+// resolverVariableValues returns the coerced variable values as resolvers get
+// them (ResolveInfo.VariableValues): a variable given null is nil, one not
+// given has no key.
+func resolverVariableValues(variableValues map[string]any) map[string]any {
+	values := make(map[string]any, len(variableValues))
+	for name, value := range variableValues {
+		if value != nil {
+			values[name] = nullsToNil(value)
+		}
+	}
+	return values
 }

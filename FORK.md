@@ -12,22 +12,26 @@ v0.8.1 + `.version` 0.1.0 = v0.9.1. The upstream version is the latest upstream 
 
 ## `null`
 
-Target: the [GraphQL specification, September 2026](https://spec.graphql.org/September2026/) for input values:
-Null Value, Input Objects, List and Non-Null input coercion (3.10–3.12), Values of Correct Type (5.6.1),
-Input Object Required Fields (5.6.4), Coercing Variable Values (6.1.2) and Coercing Field Arguments (6.4.1).
+Target: the [GraphQL specification, September 2026](https://spec.graphql.org/September2026/) (the latest edition),
+for input values only: Null Value, Input Objects, List and Non-Null input coercion (3.10–3.12), Values of Correct
+Type (5.6.1), Input Object Required Fields (5.6.4), Coercing Variable Values (6.1.2) and Coercing Field Arguments
+(6.4.1). The fork was checked against these sections (see below for the differences). The rest of the library is
+upstream's and isn't checked against any edition: upstream names none, it follows an older graphql-js, and its
+validation rules predate the June 2018 edition.
 
 What a resolver gets in `p.Args`, the same for a literal in the query text and for variables:
 
 | Given                                      | `p.Args`                                                     |
 |--------------------------------------------|--------------------------------------------------------------|
 | a value                                    | the value                                                    |
-| `null`                                     | `*ast.NullValue` (package `language/ast`), any type          |
+| `null`                                     | `nil`, the key present: `v, ok := p.Args["a"]`, `ok`, `v == nil` |
 | nothing                                    | the default value, or no key                                 |
 | a variable not given (no default)          | as nothing: the argument's or field's default, or no key     |
-| `null` in a list, `[1, null]`              | `[]any{1, *ast.NullValue}`                                   |
+| `null` in a list, `[1, null]`              | `[]any{1, nil}`                                              |
 
-Input object fields follow the same rules, at any depth. `*ast.NullValue` encodes as JSON `null`.
-`ResolveInfo.VariableValues` holds `*ast.NullValue` for a variable given `null`.
+Input object fields follow the same rules, at any depth: a field given `null` is `nil` with its key, a field not
+given has its default, or no key. `ResolveInfo.VariableValues` likewise: a variable given `null` is `nil` with its
+key, one not given has no key.
 
 A non-null type never gets `null`: a `null` literal or a `null` variable for a non-null argument, input field or list
 item is a validation error, or an execution error ("must not be null") when a nullable variable with a default is
@@ -66,10 +70,10 @@ spec doesn't fix wording.
 
 Behaviour changes:
 
-- `null` given in variables reaches resolvers as `*ast.NullValue`, as from the query text. It was dropped, or
-  replaced by the default.
-- An enum given `null` is `*ast.NullValue` (was `*sql.NullString`); an enum not given gets its default (was
-  `*sql.NullString`).
+- `null` reaches resolvers as `nil` with its key present, for every type. From the query text it was
+  `*ast.NullValue`; from variables it was dropped, or replaced by the default; an enum's was `*sql.NullString`.
+- An enum not given gets its default (was `*sql.NullString`).
+- `ResolveInfo.VariableValues`: a variable not given has no key (was `nil`), one given `null` is `nil`.
 - A variable's default applies only when the variable isn't given; given `null`, it's `null`.
 - A `null` for a non-null type is an error (a `null` literal reached the resolver).
 - `graphql.NullValue` is removed: nothing gave it.

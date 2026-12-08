@@ -5,9 +5,9 @@ package graphql_test
 // variables.
 //
 // The rule (spec: Input Coercion, Coercing Variable Values, Coercing Field
-// Arguments): null given is an explicit null, *ast.NullValue, whether given as a
-// literal or in variables; a value not given gets its default, or is left out.
-// A null for a non-null type is an error.
+// Arguments): null given is nil with its key present, whether given as a
+// literal or in variables; a value not given gets its default, or is left out
+// (no key). A null for a non-null type is an error.
 
 import (
 	"encoding/json"
@@ -21,16 +21,19 @@ import (
 	"github.com/dimandzhi/graphql/language/ast"
 )
 
-// null is the placeholder of an explicit null (*ast.NullValue) in the
-// expectations, see nullShape.
+// null is the placeholder of a null (nil, key present) in the expectations,
+// see nullShape.
 const null = "<null>"
 
-// nullShape replaces the explicit nulls in resolver arguments by the
-// placeholder null, so that the arguments compare with reflect.DeepEqual.
+// nullShape replaces the nulls (nil) in resolver arguments by the placeholder
+// null, so that a null shows apart from a missing key. An *ast.NullValue, the
+// execution's internal null, must not reach resolvers.
 func nullShape(v any) any {
 	switch v := v.(type) {
-	case *ast.NullValue:
+	case nil:
 		return null
+	case *ast.NullValue:
+		return "<*ast.NullValue: leaked to the resolver>"
 	case map[string]any:
 		m := make(map[string]any, len(v))
 		for k, item := range v {
@@ -415,5 +418,36 @@ func TestNull_NonNullVariableNullIsFieldError(t *testing.T) {
 	}
 	if !reflect.DeepEqual(err.Path, []any{"n"}) {
 		t.Errorf("path: got %#v, want [n]", err.Path)
+	}
+}
+
+// ResolveInfo.VariableValues has nulls as nil too: a variable given null has
+// its key with nil, one not given ($n) has no key.
+func TestNull_ResolveInfoVariableValues(t *testing.T) {
+	var vars map[string]any
+	schema, err := graphql.NewSchema(graphql.SchemaConfig{Query: graphql.NewObject(graphql.ObjectConfig{
+		Name: "Query",
+		Fields: graphql.Fields{"f": {
+			Type: graphql.String,
+			Args: graphql.FieldConfigArgument{"s": {Type: graphql.String}, "l": {Type: graphql.NewList(graphql.Int)}},
+			Resolve: func(p graphql.ResolveParams) (any, error) {
+				vars = p.Info.VariableValues
+				return "ok", nil
+			},
+		}},
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := graphql.Do(graphql.Params{
+		Schema:         schema,
+		RequestString:  `query ($s: String, $l: [Int], $n: String) { f(s: $s, l: $l) g: f(s: $n) }`,
+		VariableValues: m{"s": nil, "l": l{1, nil}},
+	})
+	if result.HasErrors() {
+		t.Fatalf("unexpected errors: %v", result.Errors)
+	}
+	if want := (m{"s": null, "l": l{1, null}}); !reflect.DeepEqual(nullShape(vars), want) {
+		t.Fatalf("VariableValues: got %#v, want %#v", nullShape(vars), want)
 	}
 }

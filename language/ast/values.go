@@ -200,9 +200,7 @@ func (v *NullValue) GetValue() any {
 	return v.Value
 }
 
-// MarshalJSON encodes a null value as JSON null: resolvers get null as
-// *NullValue (from a null literal or a null in variables), and arguments
-// encoded as JSON keep their nulls.
+// MarshalJSON encodes a null value as JSON null, not as a node.
 func (v *NullValue) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }

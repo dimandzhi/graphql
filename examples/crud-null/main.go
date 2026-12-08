@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/dimandzhi/graphql"
-	"github.com/dimandzhi/graphql/language/ast"
 	"github.com/dimandzhi/handler"
 )
 
@@ -135,24 +134,10 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 				id, _ := params.Args["id"].(int)
 				name, nameOk := params.Args["name"].(string)
 
-				// A null literal is given to the resolver as *ast.NullValue,
-				// an argument not given is missing from params.Args.
-
-				// Handling null with type switch and nullable type
-				var (
-					info   graphql.Nullable
-					infoOk bool
-				)
-				switch v := params.Args["info"].(type) {
-				case string:
-					info, infoOk = v, true
-				case *ast.NullValue:
-					info, infoOk = nil, true
-				}
-
-				// Handling null with boolean and handling separately later
-				price, priceOk := params.Args["price"].(float64)
-				_, priceNull := params.Args["price"].(*ast.NullValue)
+				// An argument given null is nil in params.Args, with its key;
+				// an argument not given has no key.
+				info, infoGiven := params.Args["info"]    // a string, or nil
+				price, priceGiven := params.Args["price"] // a float64, or nil
 
 				product := Product{}
 				for i, p := range products {
@@ -160,16 +145,11 @@ var mutationType = graphql.NewObject(graphql.ObjectConfig{
 						if nameOk {
 							products[i].Name = name
 						}
-						if infoOk {
+						if infoGiven {
 							products[i].Info = info
 						}
-						if priceOk || priceNull {
-							if priceOk {
-								products[i].Price = price
-							} else {
-								products[i].Price = nil
-							}
-
+						if priceGiven {
+							products[i].Price = price
 						}
 						product = products[i]
 						break

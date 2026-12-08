@@ -176,7 +176,7 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 			Fragments:      exeContext.Fragments,
 			RootValue:      exeContext.Root,
 			Operation:      exeContext.Operation,
-			VariableValues: exeContext.VariableValues,
+			VariableValues: exeContext.resolverVariableValues,
 		}
 
 		fieldResult, err := resolveFn(ResolveParams{
