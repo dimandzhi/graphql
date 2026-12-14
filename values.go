@@ -345,7 +345,12 @@ func isValidInputValue(value any, ttype Input) (bool, []string) {
 
 		// Ensure every defined field is valid.
 		for _, fieldName := range fieldNames {
-			_, messages := isValidInputValue(valueMap[fieldName], fields[fieldName].Type)
+			fieldValue, given := valueMap[fieldName]
+			if !given && fields[fieldName].DefaultValue != nil {
+				// Not given, it gets its default: optional even if non-null.
+				continue
+			}
+			_, messages := isValidInputValue(fieldValue, fields[fieldName].Type)
 			for _, message := range messages {
 				messagesReduce = append(messagesReduce, fmt.Sprintf(`In field "%v": %v`, fieldName, message))
 			}

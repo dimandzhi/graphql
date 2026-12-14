@@ -1,8 +1,10 @@
 # github.com/dimandzhi/graphql
 
 A fork of [github.com/graphql-go/graphql](https://github.com/graphql-go/graphql) that supports `null` input values:
-the `null` literal and `null` given in variables, which upstream drops or doesn't parse. Everything else is
-upstream's. The fork follows upstream releases (tags) only.
+the `null` literal and `null` given in variables, which upstream drops or doesn't parse, with the June 2018 spec's
+rules for input values (a non-null argument or input field with a default is optional, upstream follows October
+2016), and fixes of some upstream bugs (see the changelog). Everything else is upstream's. The fork follows upstream
+releases (tags) only.
 
 ## Versions
 
@@ -12,12 +14,13 @@ v0.8.1 + `.version` 0.1.0 = v0.9.1. The upstream version is the latest upstream 
 
 ## `null`
 
-Target: the [GraphQL specification, October 2016](https://spec.graphql.org/October2016/), the first edition with
-`null`, for input values: Null Value (2.9.5), Input Objects, Lists and Non-Null input coercion (3.1.6–3.1.8), the
-validation of arguments and variables (5.3.3.2, 5.7.2, 5.7.6), Coercing Variable Values (6.1.2) and Coercing Field
-Arguments (6.4.1). Upstream's validation rules are this edition's; the fork's `null` handling follows it, with one
-rule of later editions (see [Specification editions](#specification-editions)). The rest of the library is
-upstream's and isn't checked against any edition: upstream names none, it follows an older graphql-js.
+Target: the [GraphQL specification, June 2018](https://spec.graphql.org/June2018/), for input values: Null Value,
+Input Objects (3.10), List and Non-Null input coercion, Required Arguments (5.4.2.1), Input Object Required Fields,
+All Variable Usages Are Allowed (5.8.5), Coercing Variable Values (6.1.2) and Coercing Field Arguments (6.4.1). The
+fork follows it there with no differences; these rules are unchanged up to September 2026, which only adds OneOf input
+objects (not supported). Upstream follows the October 2016 edition there (see
+[Specification editions](#specification-editions)). The rest of the library is upstream's and isn't checked against
+any edition: upstream names none, it follows an older graphql-js.
 
 What a resolver gets in `p.Args`, the same for a literal in the query text and for variables:
 
@@ -33,30 +36,34 @@ Input object fields follow the same rules, at any depth: a field given `null` is
 given has its default, or no key. `ResolveInfo.VariableValues` likewise: a variable given `null` is `nil` with its
 key, one not given has no key.
 
-A non-null type never gets `null`: a `null` literal or a `null` variable for a non-null argument, input field or list
-item is a validation error, or an execution error ("must not be null") when a nullable variable with a default is
-used for it.
+A non-null argument or input object field with a default is optional: not given, it gets its default ("optional,
+but never null"). A non-null type never gets `null`: a `null` literal or a `null` variable for a non-null argument,
+input field or list item is a validation error, or an execution error ("must not be null") when a nullable variable
+is used for it. A nullable variable may be used for a non-null type only if the variable has a default that isn't
+`null`, or the argument or input field has a default; not given, it gets that default.
 
 Example: [examples/crud-null](examples/crud-null).
 
 ## Specification editions
 
 The input-value rules that changed after October 2016 (in June 2018, unchanged up to
-[September 2026](https://spec.graphql.org/September2026/); OneOf input objects came later), and the fork's:
+[September 2026](https://spec.graphql.org/September2026/); OneOf input objects came later). Upstream follows
+October 2016; the fork follows June 2018:
 
-| Rule                                                              | October 2016                        | June 2018 – September 2026            | Fork             |
+| Rule                                                              | October 2016 (upstream)             | June 2018 – September 2026            | Fork             |
 |-------------------------------------------------------------------|-------------------------------------|---------------------------------------|------------------|
-| An input object field with a default, not given                   | left out (3.1.6)                    | the default (Input Objects)           | **the default**  |
-| A non-null argument with a default, not given                     | error (5.3.3.2)                     | the default (Required Arguments)      | error            |
-| A non-null input field with a default, not given                  | error (3.1.6, 3.1.8)                | the default (Input Object Required Fields) | error       |
-| A non-null variable with a default                                | invalid (5.7.2)                     | allowed (Coercing Variable Values)    | invalid          |
-| A nullable variable for a non-null argument or field with a default | invalid (5.7.6)                   | allowed (All Variable Usages Are Allowed) | invalid      |
+| An input object field with a default, not given                   | left out (3.1.6)                    | the default (Input Objects)           | the default      |
+| A non-null argument with a default, not given                     | error (5.3.3.2)                     | the default (Required Arguments)      | the default      |
+| A non-null input field with a default, not given                  | error (3.1.6, 3.1.8)                | the default (Input Object Required Fields) | the default |
+| A non-null variable with a default                                | invalid (5.7.2)                     | allowed (Coercing Variable Values)    | allowed          |
+| A nullable variable for a non-null argument or field with a default | invalid (5.7.6)                   | allowed (All Variable Usages Are Allowed) | allowed      |
+| A nullable variable with a default `null` for a non-null type without a default | allowed (5.7.6: any default) | invalid (All Variable Usages Are Allowed) | invalid |
 | A nullable variable with a default, given `null`, for a non-null type | error (3.1.8); 6.4.1 passes it on | error (Coercing Field Arguments)    | error            |
 | OneOf input objects (`@oneOf`)                                    | —                                   | in September 2026 (3.10.1)            | not supported    |
 
-The one difference from October 2016: an input object field not given gets its default, as in later editions
-(upstream applies it to literals; the fork to variables too). The 6.4.1 row: October 2016's algorithm contradicts its
-own Non-Null rule (3.1.8); the fork follows 3.1.8, as June 2018 does.
+Upstream applies an input object field's default to literals (the first row), not to variables; the fork to both.
+The 6.4.1 row: October 2016's algorithm contradicts its own Non-Null rule (3.1.8); the fork follows 3.1.8, as June 2018
+does. OneOf input objects came after June 2018: not supported, as upstream.
 
 Error messages keep graphql-js's wording, e.g. a variable given `null` for a non-null type "was not provided"; the
 spec doesn't fix wording.
@@ -86,9 +93,18 @@ When upstream tags a release:
 4. Keep:
    - `.circleci` deleted (`git rm -r .circleci`);
    - `astFromValue` and its callers giving it the input's type (introspection.go), see the changelog;
-   - `null` handling: values.go, rules.go (`isValidLiteralValue`), located.go, the parser, printer and AST.
-5. Upstream tests that expect `null` to be rejected (as of upstream's master in 2026: `TestParse_NullValue`,
-   `TestParse_ValueNullInput`, `TestParser_DoesNotAllowNullAsValue`): change them to expect `null`, or remove them.
+   - `null` handling: values.go, rules.go (`isValidLiteralValue`), located.go, the parser, printer and AST;
+   - the June 2018 rules (see [Specification editions](#specification-editions)): rules.go
+     `ProvidedNonNullArgumentsRule` (an argument with a default isn't required; upstream's open PR #739 does the same),
+     `DefaultValuesOfCorrectTypeRule` (a non-null variable may have a default), `VariablesInAllowedPositionRule`
+     (`allowedVariableUsage`), `isValidLiteralValue` and values.go `isValidInputValue` (an input field with a default
+     isn't required); type_info.go's default value stack (`TypeInfo.DefaultValue`) and validator.go
+     `VariableUsage.DefaultValue`.
+5. Upstream tests that expect what the fork changed: change them, or remove them:
+   - `null` rejected (as of upstream's master in 2026: `TestParse_NullValue`, `TestParse_ValueNullInput`,
+     `TestParser_DoesNotAllowNullAsValue`): expect `null`;
+   - `TestValidate_VariableDefaultValuesOfCorrectType_NoRequiredVariablesWithDefaultValues`: the fork's
+     `..._RequiredVariablesWithDefaultValues` expects the document to be valid.
 6. Upstream's planned execution (`Plan`, `ExecutePlan`, `PlanCache`, on its master in 2026, not released yet):
    - resolvers get the same arguments as with `Do`: `ResolveInfo.VariableValues` is the converted copy
      (`resolverVariableValues`), arguments come from `getArgumentValues`;
@@ -108,6 +124,30 @@ for anyone fetching it directly. Release a new version instead.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). "Upstream bug" marks a fix of a bug that
 upstream graphql-go has too (on its master, December 2026). **Breaking** marks a change that can need changes in
 users' code.
+
+### Unreleased
+
+#### Changed
+
+- Required arguments, input fields and variables follow the June 2018 edition (see
+  [Specification editions](#specification-editions)); upstream follows October 2016:
+  - a non-null argument (of a field or a directive) or input object field with a default is optional: not given, it
+    gets its default (was "is required but not provided" / "Expected "Int!", found null.");
+  - a non-null variable may have a default (was "is required and will not use the default value"): not given, it
+    gets its default;
+  - a nullable variable may be used for a non-null argument or input field that has a default (was "used in position
+    expecting type"): not given, it gets the default; given `null`, an execution error ("must not be null").
+
+  Documents valid before stay valid, but one:
+- **Breaking:** a nullable variable whose default is `null` (`$v: Int = null`), used for a non-null argument or input
+  field without a default: a validation error, "used in position expecting type" (was valid, and failed at execution
+  unless the variable was given).
+- `FORK.md` targets the June 2018 edition for input values (was October 2016).
+
+#### Added
+
+- `TypeInfo.DefaultValue()`: the default value of the argument or input object field being visited;
+  `VariableUsage.DefaultValue`: the default value where a variable is used.
 
 ### v0.9.2 — 2026-12-08
 

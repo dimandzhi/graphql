@@ -124,15 +124,8 @@ func DefaultValuesOfCorrectTypeRule(context *ValidationContext) *ValidationRuleI
 						}
 						ttype := context.InputType()
 
-						// when input variable value must be nonNull, and set default value is unnecessary
-						if ttype, ok := ttype.(*NonNull); ok && defaultValue != nil {
-							reportError(
-								context,
-								fmt.Sprintf(`Variable "$%v" of type "%v" is required and will not use the default value. Perhaps you meant to use type "%v".`,
-									name, ttype, ttype.OfType),
-								[]ast.Node{defaultValue},
-							)
-						}
+						// A non-null variable may have a default value: it's used when
+						// the variable isn't given (June 2018 edition).
 						if isValid, messages := isValidLiteralValue(ttype, defaultValue); !isValid && defaultValue != nil {
 							if len(messages) > 0 {
 								messagesStr = "\n" + strings.Join(messages, "\n")
@@ -1238,8 +1231,8 @@ func PossibleFragmentSpreadsRule(context *ValidationContext) *ValidationRuleInst
 
 // ProvidedNonNullArgumentsRule Provided required arguments
 //
-// A field or directive is only valid if all required (non-null) field arguments
-// have been provided.
+// A field or directive is only valid if all required (non-null without a default
+// value) field arguments have been provided.
 func ProvidedNonNullArgumentsRule(context *ValidationContext) *ValidationRuleInstance {
 
 	visitorOpts := &visitor.VisitorOptions{
@@ -1266,7 +1259,7 @@ func ProvidedNonNullArgumentsRule(context *ValidationContext) *ValidationRuleIns
 						for _, argDef := range fieldDef.Args {
 							argAST, _ := argASTMap[argDef.Name()]
 							if argAST == nil {
-								if argDefType, ok := argDef.Type.(*NonNull); ok {
+								if argDefType, ok := argDef.Type.(*NonNull); ok && argDef.DefaultValue == nil {
 									fieldName := ""
 									if fieldAST.Name != nil {
 										fieldName = fieldAST.Name.Value
@@ -1307,7 +1300,7 @@ func ProvidedNonNullArgumentsRule(context *ValidationContext) *ValidationRuleIns
 						for _, argDef := range directiveDef.Args {
 							argAST, _ := argASTMap[argDef.Name()]
 							if argAST == nil {
-								if argDefType, ok := argDef.Type.(*NonNull); ok {
+								if argDefType, ok := argDef.Type.(*NonNull); ok && argDef.DefaultValue == nil {
 									directiveName := ""
 									if directiveAST.Name != nil {
 										directiveName = directiveAST.Name.Value
@@ -1640,15 +1633,23 @@ func VariablesAreInputTypesRule(context *ValidationContext) *ValidationRuleInsta
 	}
 }
 
-// If a variable definition has a default value, it's effectively non-null.
-func effectiveType(varType Type, varDef *ast.VariableDefinition) Type {
-	if varDef.DefaultValue == nil {
-		return varType
+// allowedVariableUsage tells whether a variable of type varType may be used
+// where usage is (spec: All Variable Usages Are Allowed, June 2018, as
+// graphql-js's): a nullable variable may be used for a non-null type only if
+// the variable has a default value that isn't null, or the argument or input
+// object field has a default value. Given null, it's an execution error.
+func allowedVariableUsage(schema *Schema, varType Type, varDef *ast.VariableDefinition, usage *VariableUsage) bool {
+	if locationType, ok := usage.Type.(*NonNull); ok {
+		if _, ok := varType.(*NonNull); !ok {
+			hasNonNullVariableDefaultValue := varDef.DefaultValue != nil && varDef.DefaultValue.GetKind() != kinds.NullValue
+			hasLocationDefaultValue := usage.DefaultValue != nil
+			if !hasNonNullVariableDefaultValue && !hasLocationDefaultValue {
+				return false
+			}
+			return isTypeSubTypeOf(schema, varType, locationType.OfType)
+		}
 	}
-	if _, ok := varType.(*NonNull); ok {
-		return varType
-	}
-	return NewNonNull(varType)
+	return isTypeSubTypeOf(schema, varType, usage.Type)
 }
 
 // VariablesInAllowedPositionRule Variables passed to field arguments conform to type
@@ -1678,7 +1679,7 @@ func VariablesInAllowedPositionRule(context *ValidationContext) *ValidationRuleI
 								if err != nil {
 									varType = nil
 								}
-								if varType != nil && !isTypeSubTypeOf(context.Schema(), effectiveType(varType, varDef), usage.Type) {
+								if varType != nil && !allowedVariableUsage(context.Schema(), varType, varDef, usage) {
 									reportError(
 										context,
 										fmt.Sprintf(`Variable "$%v" of type "%v" used in position `+
@@ -1789,6 +1790,9 @@ func isValidLiteralValue(ttype Input, valueAST ast.Value) (bool, []string) {
 			var fieldASTValue ast.Value
 			if fieldAST := fieldASTMap[fieldName]; fieldAST != nil {
 				fieldASTValue = fieldAST.Value
+			} else if field.DefaultValue != nil {
+				// Not given, it gets its default: optional even if non-null.
+				continue
 			}
 			if isValid, messages := isValidLiteralValue(field.Type, fieldASTValue); !isValid {
 				for _, message := range messages {

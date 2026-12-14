@@ -33,23 +33,26 @@ func TestValidate_VariableDefaultValuesOfCorrectType_VariablesWithValidDefaultVa
       }
     `)
 }
-func TestValidate_VariableDefaultValuesOfCorrectType_NoRequiredVariablesWithDefaultValues(t *testing.T) {
-	testutil.ExpectFailsRule(t, graphql.DefaultValuesOfCorrectTypeRule, `
+
+// The fork: a non-null variable may have a default value (June 2018 edition, as
+// graphql-js v14 "required variables with default values"); upstream reports
+// "is required and will not use the default value".
+func TestValidate_VariableDefaultValuesOfCorrectType_RequiredVariablesWithDefaultValues(t *testing.T) {
+	testutil.ExpectPassesRule(t, graphql.DefaultValuesOfCorrectTypeRule, `
       query UnreachableDefaultValues($a: Int! = 3, $b: String! = "default") {
+        dog { name }
+      }
+    `)
+}
+
+func TestValidate_VariableDefaultValuesOfCorrectType_RequiredVariablesWithNullDefaultValue(t *testing.T) {
+	testutil.ExpectFailsRule(t, graphql.DefaultValuesOfCorrectTypeRule, `
+      query NullDefault($a: Int! = null) {
         dog { name }
       }
     `,
 		[]gqlerrors.FormattedError{
-			testutil.RuleError(
-				`Variable "$a" of type "Int!" is required and will not `+
-					`use the default value. Perhaps you meant to use type "Int".`,
-				2, 49,
-			),
-			testutil.RuleError(
-				`Variable "$b" of type "String!" is required and will not `+
-					`use the default value. Perhaps you meant to use type "String".`,
-				2, 66,
-			),
+			testutil.RuleError(`Variable "$a" has invalid default value: null.`+"\n"+`Expected "Int!", found null.`, 2, 36),
 		})
 }
 func TestValidate_VariableDefaultValuesOfCorrectType_VariablesWithInvalidDefaultValues(t *testing.T) {

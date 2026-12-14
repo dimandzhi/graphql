@@ -83,6 +83,9 @@ var _ HasSelectionSet = (*ast.FragmentDefinition)(nil)
 type VariableUsage struct {
 	Node *ast.Variable
 	Type Input
+	// DefaultValue is the default value of the argument or input object field
+	// where the variable is used (nil: none, or a list item).
+	DefaultValue any
 }
 
 type ValidationContext struct {
@@ -239,8 +242,9 @@ func (ctx *ValidationContext) VariableUsages(node HasSelectionSet) []*VariableUs
 				Kind: func(p visitor.VisitFuncParams) (string, any) {
 					if node, ok := p.Node.(*ast.Variable); ok && node != nil {
 						usages = append(usages, &VariableUsage{
-							Node: node,
-							Type: typeInfo.InputType(),
+							Node:         node,
+							Type:         typeInfo.InputType(),
+							DefaultValue: typeInfo.DefaultValue(),
 						})
 					}
 					return visitor.ActionNoChange, nil

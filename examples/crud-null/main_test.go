@@ -68,7 +68,7 @@ func TestServeGraphQL(t *testing.T) {
 	}
 
 	// GET, the query in the URL.
-	got := decode(http.Get(server.URL+"?query="+url.QueryEscape(`{ product(id: 1) { name } }`)))
+	got := decode(http.Get(server.URL + "?query=" + url.QueryEscape(`{ product(id: 1) { name } }`)))
 	if want := (map[string]any{"product": map[string]any{"name": products[0].Name}}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("GET: got %#v, want %#v", got, want)
 	}

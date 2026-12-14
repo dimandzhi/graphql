@@ -4,7 +4,8 @@ An implementation of GraphQL in Go. Follows the official reference implementatio
 
 Supports: queries, mutations & subscriptions.
 
-This fork adds `null` input values (the `null` literal and `null` in variables, per the GraphQL spec): see [FORK.md](FORK.md).
+This fork adds `null` input values (the `null` literal and `null` in variables) and the June 2018 spec's rules for
+required arguments (a non-null argument with a default is optional): see [FORK.md](FORK.md).
 
 ### Documentation
 
