@@ -99,7 +99,8 @@ When upstream tags a release:
      `DefaultValuesOfCorrectTypeRule` (a non-null variable may have a default), `VariablesInAllowedPositionRule`
      (`allowedVariableUsage`), `isValidLiteralValue` and values.go `isValidInputValue` (an input field with a default
      isn't required); type_info.go's default value stack (`TypeInfo.DefaultValue`) and validator.go
-     `VariableUsage.DefaultValue`.
+     `VariableUsage.DefaultValue`;
+   - type_info.go `Enter`: an inline fragment without a type condition has the named type (`GetNamed(ti.Type())`).
 5. Upstream tests that expect what the fork changed: change them, or remove them:
    - `null` rejected (as of upstream's master in 2026: `TestParse_NullValue`, `TestParse_ValueNullInput`,
      `TestParser_DoesNotAllowNullAsValue`): expect `null`;
@@ -124,6 +125,14 @@ for anyone fetching it directly. Release a new version instead.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). "Upstream bug" marks a fix of a bug that
 upstream graphql-go has too (on its master, December 2026). **Breaking** marks a change that can need changes in
 users' code.
+
+### Unreleased
+
+#### Fixed
+
+- Upstream bug: an inline fragment without a type condition (`... { name }`, `... @include(if: $x) { name }`) in a list
+  or non-null field was a validation error: "Fragment cannot be spread here as objects of type "Pet" can never be of
+  type "[Pet]"". It took the field's type with its list and non-null wrappers; now without them, as graphql-js.
 
 ### v0.10.1 — 2026-12-14
 

@@ -144,7 +144,10 @@ func (ti *TypeInfo) Enter(node ast.Node) {
 			ttype, _ = typeFromAST(*schema, node.TypeCondition)
 			ti.typeStack = append(ti.typeStack, ttype)
 		} else {
-			ti.typeStack = append(ti.typeStack, ti.Type())
+			// Without a type condition: the type it is in, without its list and
+			// non-null wrappers (as graphql-js).
+			named, _ := GetNamed(ti.Type()).(Output)
+			ti.typeStack = append(ti.typeStack, named)
 		}
 	case *ast.FragmentDefinition:
 		typeConditionAST := node.TypeCondition
@@ -152,7 +155,10 @@ func (ti *TypeInfo) Enter(node ast.Node) {
 			ttype, _ = typeFromAST(*schema, typeConditionAST)
 			ti.typeStack = append(ti.typeStack, ttype)
 		} else {
-			ti.typeStack = append(ti.typeStack, ti.Type())
+			// Without a type condition: the type it is in, without its list and
+			// non-null wrappers (as graphql-js).
+			named, _ := GetNamed(ti.Type()).(Output)
+			ti.typeStack = append(ti.typeStack, named)
 		}
 	case *ast.VariableDefinition:
 		ttype, _ = typeFromAST(*schema, node.Type)
